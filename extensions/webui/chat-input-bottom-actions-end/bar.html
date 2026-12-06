@@ -1,0 +1,3 @@
+<html><head><script type="module" src="/usr/plugins/gitea_projects/webui/store.js"></script></head><body>
+<div x-data><template x-if="$store.gitea_projects"><div x-data="{get name(){return $store.chats?.selectedContext?.project?.name}}" x-effect="$store.gitea_projects.observe(name,'action_bar')"
+ x-every-minute="$store.gitea_projects.observe(name,'action_bar')" x-show="$store.gitea_projects.visible(name,'action_bar')"><button type="button" class="text-button" @click="$store.gitea_projects.open(name)"><img style="filter:var(--svg-filter)" src="/usr/plugins/gitea_projects/webui/brand.svg" width="16" height="16" alt=""> Gitea</button></div></template></div></body></html>

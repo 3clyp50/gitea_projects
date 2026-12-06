@@ -1,0 +1,6 @@
+selector: true
+action_bar: true
+project_action: true
+sidebar: false
+instance_url: ''
+session_hours: 0

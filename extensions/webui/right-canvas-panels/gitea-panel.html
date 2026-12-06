@@ -1,0 +1,11 @@
+<div
+  class="right-canvas-surface-panel gitea-canvas-surface"
+  data-surface-id="gitea"
+  :class="{
+    'is-active': $store.rightCanvas?.isSurfaceVisible('gitea'),
+    'is-mounted': $store.rightCanvas?.isSurfaceRendered('gitea')
+  }"
+  :aria-hidden="(!$store.rightCanvas?.isSurfaceVisible('gitea')).toString()"
+>
+  <x-component path="/usr/plugins/gitea_projects/webui/repository.html" mode="canvas"></x-component>
+</div>

@@ -1,0 +1,204 @@
+<html>
+<head>
+  <title>Gitea Projects</title>
+  <script type="module" src="/usr/plugins/gitea_projects/webui/store.js"></script>
+</head>
+<body>
+  <div x-data class="gitea-projects">
+    <template x-if="config"><div>
+      <div class="section-title">Gitea instance</div>
+      <div class="field">
+        <div class="field-label">
+          <div class="field-title">Gitea URL</div>
+          <div class="field-description">The HTTPS address of your server, including any URL prefix such as /forge. Agent Zero recognizes remotes on this server.</div>
+        </div>
+        <div class="field-control">
+          <input type="text" inputmode="url" placeholder="https://git.example.org" autocomplete="off" spellcheck="false" aria-label="Gitea URL" x-model="config.instance_url">
+        </div>
+      </div>
+
+      <template x-if="$store.gitea_projects"><div x-create="$store.gitea_projects.checkAccess()" x-data="{
+        path: '/usr/plugins/gitea_projects/webui/callback.html',
+        get forge() { return this.$store.gitea_projects; },
+        get access() { return this.forge.setup; },
+        get base() { return (this.config.instance_url || '').trim().replace(/\/+$/, ''); },
+        get host() { return this.access?.instances?.find(entry => entry.instance === this.base) || {}; },
+        get prefix() { return this.host.prefix || 'GITEA_TEAM'; },
+        get callback() { return this.access?.callback || location.origin + this.path; },
+        get address() { return this.callback.slice(0, -this.path.length); },
+        get applications() { return this.base ? this.base + '/user/settings/applications' : ''; },
+        get mapping() {
+          const trusted = (this.access?.instances || []).filter(entry => entry.prefix).map(entry => [entry.instance, entry.prefix]);
+          return 'A0_GITEA_PROJECTS_INSTANCES=' + JSON.stringify(Object.fromEntries([...trusted, [this.base || 'https://git.example.org', this.prefix]]));
+        },
+        state(ok) { return !this.access || this.access.error ? 'wait' : ok ? 'ok' : 'off'; },
+        source(value) { return value ? 'In ' + value : 'Not set'; },
+        trust() { return !this.base ? 'Needs URL' : this.host.prefix ? 'Trusted as ' + this.host.prefix : 'Not trusted'; },
+        signIn() {
+          if (this.host.sign_in) return 'Ready';
+          if (!this.host.prefix) return 'Needs trust';
+          if (!this.host.client_id && !this.access?.callback) return 'Not set';
+          return this.host.client_id ? 'Needs public URL' : 'Needs client ID';
+        },
+        pill(text) { return !this.access ? 'Checking' : this.access.error ? 'Unknown' : text; }
+      }">
+        <div class="section-title">Account access</div>
+        <div class="section-description forge-intro"><x-icon name="verified_user"></x-icon><span>Pull requests and publishing need Gitea access on an instance the operator trusts. Set up a token, sign-in or both. Values saved in A0 Secrets apply at once. Server environment values take precedence and apply after a restart.</span></div>
+        <p class="forge-error" role="alert" x-show="access?.error" x-text="'Could not check this server: ' + access?.error"></p>
+
+        <div class="forge-methods">
+          <section class="forge-method forge-wide">
+            <header>
+              <x-icon name="shield"></x-icon><h3>Trusted instance</h3>
+              <span class="forge-pill" :data-state="state(host.prefix)" x-text="pill(trust())"></span>
+            </header>
+            <p>Accounts work only on instances listed in the server environment. The prefix you choose names the variables below. Restart after changing it. For a private certificate authority, also set REQUESTS_CA_BUNDLE to its PEM bundle inside the runtime.</p>
+            <div class="forge-value" :class="host.prefix && 'found'"><code x-text="mapping"></code><button type="button" class="forge-icon" title="Copy" aria-label="Copy trusted instance mapping" @click="forge.copy(mapping, 'Copied')"><x-icon name="content_copy"></x-icon></button></div>
+          </section>
+
+          <section class="forge-method">
+            <header>
+              <x-icon name="key"></x-icon><h3>Access token</h3>
+              <span class="forge-pill" :data-state="state(host.token)" x-text="pill(source(host.token))"></span>
+            </header>
+            <p>Quickest to set up. Everyone who can use this Agent Zero shares it.</p>
+            <details open>
+              <summary>Setup steps</summary>
+              <ol class="forge-steps">
+                <li>
+                  <div>
+                    <p>In Gitea, generate a token with <b>read:user</b> and <b>read:repository</b><span x-show="host.push">, or <b>write:repository</b> to publish</span>.</p>
+                    <a class="btn btn-ok" :href="applications" x-show="applications" target="_blank" rel="noopener noreferrer">Open Gitea applications <x-icon name="open_in_new"></x-icon></a>
+                  </div>
+                </li>
+                <li :class="host.token && 'done'">
+                  <div>
+                    <p>Save it in A0 Secrets.</p>
+                    <div class="forge-value"><code x-text="prefix + '_TOKEN='"></code><button type="button" class="forge-icon" title="Copy" :aria-label="'Copy ' + prefix + '_TOKEN='" @click="forge.copy(prefix + '_TOKEN=', 'Copied')"><x-icon name="content_copy"></x-icon></button></div>
+                    <button type="button" class="button" @click="forge.openSecrets()"><x-icon name="lock"></x-icon> Open A0 Secrets</button>
+                  </div>
+                </li>
+              </ol>
+            </details>
+          </section>
+
+          <section class="forge-method">
+            <header>
+              <x-icon name="login"></x-icon><h3>Gitea sign-in</h3>
+              <span class="forge-pill" :data-state="state(host.sign_in)" x-text="pill(signIn())"></span>
+            </header>
+            <p>Each person links their own account from the repository view. It stays linked until they disconnect or the server restarts. Requires Gitea 1.23 or later.</p>
+            <details open>
+              <summary>Setup steps</summary>
+              <ol class="forge-steps">
+                <li>
+                  <div>
+                    <p>In Gitea, create an OAuth2 application with this redirect URI. Turn off <b>Confidential client</b> to sign in with PKCE and no secret.</p>
+                    <div class="forge-value"><code x-text="callback"></code><button type="button" class="forge-icon" title="Copy" aria-label="Copy redirect URI" @click="forge.copy(callback, 'Redirect URI copied')"><x-icon name="content_copy"></x-icon></button></div>
+                    <a class="btn btn-ok" :href="applications" x-show="applications" target="_blank" rel="noopener noreferrer">Open Gitea applications <x-icon name="open_in_new"></x-icon></a>
+                  </div>
+                </li>
+                <li :class="host.client_id && 'done'">
+                  <div>
+                    <p>Save its client ID in A0 Secrets. A confidential client also needs its secret.</p>
+                    <template x-for="key in ['CLIENT_ID', 'CLIENT_SECRET']" :key="key">
+                      <div class="forge-value" :class="host[key.toLowerCase()] && 'found'">
+                        <code x-text="prefix + '_' + key + '='"></code>
+                        <x-icon class="forge-found" name="check" x-show="host[key.toLowerCase()]" :title="source(host[key.toLowerCase()])"></x-icon>
+                        <button type="button" class="forge-icon" title="Copy" :aria-label="'Copy ' + prefix + '_' + key + '='" @click="forge.copy(prefix + '_' + key + '=', 'Copied')"><x-icon name="content_copy"></x-icon></button>
+                      </div>
+                    </template>
+                    <button type="button" class="button" @click="forge.openSecrets()"><x-icon name="lock"></x-icon> Open A0 Secrets</button>
+                  </div>
+                </li>
+                <li :class="access?.callback && 'done'">
+                  <div>
+                    <p>Set the public Agent Zero URL in the server environment, then restart.</p>
+                    <div class="forge-value"><code x-text="'A0_PROJECTS_PUBLIC_URL=' + address"></code><button type="button" class="forge-icon" title="Copy" aria-label="Copy A0_PROJECTS_PUBLIC_URL" @click="forge.copy('A0_PROJECTS_PUBLIC_URL=' + address, 'Copied')"><x-icon name="content_copy"></x-icon></button></div>
+                    <p class="forge-note" x-show="access?.callback && !callback.startsWith(location.origin + '/')">Gitea returns to <span x-text="address"></span>. Sign in from that address.</p>
+                  </div>
+                </li>
+              </ol>
+            </details>
+            <label class="forge-limit">
+              <span>Sign people out after</span>
+              <input type="number" min="0" step="1" inputmode="numeric" placeholder="never" aria-label="Sign people out after this many hours. Leave empty to stay linked."
+                :value="config.session_hours || ''" @input="config.session_hours = Math.max(0, parseInt($event.target.value, 10) || 0)">
+              <span>hours</span>
+            </label>
+          </section>
+
+          <section class="forge-method forge-wide">
+            <header>
+              <x-icon name="upload"></x-icon><h3>Publishing</h3>
+              <span class="forge-pill" :data-state="state(host.push)" x-text="pill(host.push ? 'Allowed' : 'Off')"></span>
+            </header>
+            <p>Pushes the current branch from the repository view after a preview. Only the server environment can turn it on. Then link again for <b>write:repository</b>, or use a token with that scope, which grants broader repository access. The remote needs a single HTTPS push URL on this instance.</p>
+            <div class="forge-value" :class="host.push && 'found'"><code x-text="prefix + '_ALLOW_PUSH=true'"></code><button type="button" class="forge-icon" title="Copy" :aria-label="'Copy ' + prefix + '_ALLOW_PUSH=true'" @click="forge.copy(prefix + '_ALLOW_PUSH=true', 'Copied')"><x-icon name="content_copy"></x-icon></button></div>
+          </section>
+        </div>
+      </div></template>
+
+      <div class="section-title">Show in Agent Zero</div>
+      <div class="section-description">Gitea appears in projects whose repository has a remote on this instance. Its panel also has a canvas tab, which Customize in the canvas can hide.</div>
+      <template x-for="field in [
+        { key: 'selector', label: 'Worktree selector', description: 'Above the composer, beside the model preset. Lists worktrees and their chats.' },
+        { key: 'action_bar', label: 'Repository button', description: 'Below the composer. Opens the Gitea panel in the canvas.' },
+        { key: 'project_action', label: 'Edit project button', description: 'In Git Repository while editing a project. Opens the same panel.' },
+        { key: 'sidebar', label: 'Branch beneath chats', description: 'For chats whose project is a linked worktree.' }
+      ]" :key="field.key">
+        <div class="field">
+          <div class="field-label">
+            <div class="field-title" x-text="field.label"></div>
+            <div class="field-description" x-text="field.description"></div>
+          </div>
+          <div class="field-control">
+            <label class="toggle"><input type="checkbox" x-model="config[field.key]" :aria-label="field.label"><span class="toggler"></span></label>
+          </div>
+        </div>
+      </template>
+    </div></template>
+  </div>
+</body>
+<style>
+  .gitea-projects { --forge-add: #22c55e; }
+  .light-mode .gitea-projects { --forge-add: #15803d; }
+  .gitea-projects .section-title:not(:first-child) { margin-top: 2rem; }
+  .gitea-projects .forge-intro { display: flex; align-items: flex-start; gap: .55rem; margin-bottom: 1rem; }
+  .gitea-projects .forge-intro > x-icon { flex: none; margin-top: .1rem; font-size: 1.15rem; opacity: .75; }
+  .gitea-projects .forge-error { margin: -.4rem 0 1rem; font-size: .8rem; color: var(--color-error-text); }
+  .gitea-projects .forge-limit { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .2rem; padding-top: .75rem; border-top: 1px solid var(--color-border); font-size: .8rem; opacity: .85; }
+  .gitea-projects .forge-limit input { width: 4.5rem; padding: .25rem .45rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-input); color: var(--color-text); font: inherit; }
+  .gitea-projects .forge-methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); align-items: start; gap: .9rem; }
+  .gitea-projects .forge-method { display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: 1rem 1.1rem; border: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--color-text) 3%, var(--color-background)); }
+  .gitea-projects .forge-method p b { display: inline-block; margin: .1rem 0; padding: 0 .4rem; border: 1px solid color-mix(in srgb, var(--color-text) 14%, transparent); border-radius: 4px; font: 500 .74rem/1.6 var(--font-family-code); white-space: nowrap; }
+  .gitea-projects .forge-wide { grid-column: 1 / -1; }
+  .gitea-projects .forge-method header { display: flex; align-items: center; gap: .55rem; }
+  .gitea-projects .forge-method header > x-icon { font-size: 1.15rem; opacity: .8; }
+  .gitea-projects .forge-method h3 { flex: 1; margin: 0; font-size: .95rem; font-weight: 600; }
+  .gitea-projects .forge-method p { margin: 0; font-size: .82rem; line-height: 1.5; opacity: .8; }
+  .gitea-projects .forge-method a:not(.btn) { color: inherit; }
+  .gitea-projects .forge-pill { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .55rem; border: 1px solid var(--color-border); border-radius: 999px; font-size: .72rem; white-space: nowrap; }
+  .gitea-projects .forge-pill::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; opacity: .45; }
+  .gitea-projects .forge-pill[data-state="ok"] { color: var(--forge-add); border-color: color-mix(in srgb, var(--forge-add) 45%, transparent); }
+  .gitea-projects .forge-pill[data-state="ok"]::before { opacity: 1; }
+  .gitea-projects details summary { cursor: pointer; width: fit-content; font-size: .8rem; opacity: .7; }
+  .gitea-projects details[open] summary { margin-bottom: .2rem; }
+  .gitea-projects .forge-steps { display: grid; gap: .9rem; margin: .6rem 0 0; padding: 0; list-style: none; counter-reset: step; }
+  .gitea-projects .forge-steps > li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: .65rem; counter-increment: step; }
+  .gitea-projects .forge-steps > li::before { content: counter(step); display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 1px solid var(--color-border); border-radius: 50%; font-size: .72rem; opacity: .85; }
+  .gitea-projects .forge-steps > li.done::before { content: "✓"; color: var(--forge-add); border-color: currentColor; }
+  .gitea-projects .forge-steps > li > div { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; min-width: 0; }
+  .gitea-projects .forge-steps > li p { padding-top: .1rem; }
+  .gitea-projects .forge-value { display: flex; align-items: center; gap: .35rem; align-self: stretch; min-width: 0; padding: .3rem .3rem .3rem .65rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-input); }
+  .gitea-projects .forge-value.found { border-color: color-mix(in srgb, var(--forge-add) 40%, var(--color-border)); }
+  .gitea-projects .forge-value code { flex: 1; min-width: 0; font: .76rem/1.5 var(--font-family-code); overflow-wrap: anywhere; }
+  .gitea-projects .forge-found { flex: none; color: var(--forge-add); font-size: 1rem; }
+  .gitea-projects .forge-icon { display: inline-grid; flex: none; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; opacity: .7; cursor: pointer; }
+  .gitea-projects .forge-icon x-icon { font-size: 1.05rem; }
+  .gitea-projects .forge-icon:hover { opacity: 1; background: var(--color-background-hover); }
+  .gitea-projects .forge-note { font-size: .76rem; color: var(--color-warning-text); opacity: 1; }
+  .gitea-projects .forge-method :is(.btn, .button) { display: inline-flex; align-items: center; gap: .4rem; min-height: 2rem; padding: .35rem .9rem; border-radius: 6px; font-size: .8rem; white-space: nowrap; text-decoration: none; }
+  .gitea-projects .forge-method :is(.btn, .button) x-icon { font-size: 1rem; }
+</style>
+</html>
