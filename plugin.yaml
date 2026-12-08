@@ -1,7 +1,7 @@
 name: gitea_projects
 title: Gitea Projects
 description: See changes, diffs, commits, worktrees and pull requests of your Gitea projects right beside the chat.
-version: 0.2.0
+version: 0.2.1
 settings_sections: [external]
 per_project_config: false
 per_agent_config: false
